@@ -5,6 +5,12 @@ import socket
 import machine
 from machine import Pin, PWM
 from time import sleep
+import dht
+
+from umqtt.simple import MQTTClient
+
+#Aseta pyydetty sensori
+sensor = dht.DHT22(machine.Pin(21))
 
 #Luodaan LED:in elämä
 led = Pin("LED", Pin.OUT)
@@ -21,7 +27,7 @@ e1.freq(1000)
 e2.freq(1000)
 
 #nopeus
-nopeus = 50000
+nopeus = 35000
 
 
 
@@ -54,6 +60,18 @@ server.listen(1)
 #Tulosta tieto kun HTTP palvelu toimii
 print("HTTP palvelun toimii")
 
+client = MQTTClient(
+    b"picow",
+    "iot.research.hamk.fi",
+    keepalive=60
+)
+
+    temperature = sensor.temperature()
+    humidity = sensor.humidity()
+
+#Tulostaa tämän hetkiset tiedot
+        print("Lämpötila:", temperature, "°C, Kosteus:", humidity, "%")
+
 #Funktio ohjeet toiminnoille
 def pysayta():
     e1.duty_u16(1)
@@ -75,7 +93,7 @@ while True:
         m2.value(1)
         e1.duty_u16(nopeus)
         e2.duty_u16(nopeus)
-        sleep(1)
+        sleep(0.5)
         pysayta()
 
     if "GET /TAAKSEPAIN" in request:
@@ -83,7 +101,7 @@ while True:
         m2.value(0)
         e1.duty_u16(nopeus)
         e2.duty_u16(nopeus)
-        sleep(1)
+        sleep(0.5)
         pysayta()
 
     if "GET /VASEMMALLE" in request:
@@ -91,7 +109,7 @@ while True:
         m2.value(0)
         e1.duty_u16(nopeus)
         e2.duty_u16(nopeus)
-        sleep(1)
+        sleep(0.5)
         pysayta()
 
     if "GET /OIKEALLE" in request:
@@ -99,10 +117,10 @@ while True:
         m2.value(1)
         e1.duty_u16(nopeus)
         e2.duty_u16(nopeus)
-        sleep(1)
+        sleep(0.5)
         pysayta()
 
-    if "GET /LAHETA TIEDOT" in request:
+    if "GET /LAHETATIEDOT" in request:
         #Lähetä tiedot MQTT brokerille
         client.publish(
             b"HAMK/Fo/DHT22/2605748/lampotila",
@@ -128,7 +146,7 @@ while True:
     <p><a href="/TAAKSEPAIN"><button>SIIRRY TAAKSEPAIN</button></a></p>
     <p><a href="/VASEMMALLE"><button>SIIRRY VASEMMALLE</button></a></p>
     <p><a href="/OIKEALLE"><button>SIIRRY OIKEALLE</button></a></p>
-    <p><a href="/led/on"><button>LAHETA TIEDOT</button></a></p>
+    <p><a href="/LAHETATIEDOT"><button>LAHETA TIEDOT</button></a></p>
  </body>
 </html>
 """
