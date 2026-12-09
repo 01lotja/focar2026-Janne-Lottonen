@@ -27,7 +27,7 @@ e1.freq(1000)
 e2.freq(1000)
 
 #nopeus
-nopeus = 35000
+nopeus = 45000
 
 
 
@@ -66,11 +66,11 @@ client = MQTTClient(
     keepalive=60
 )
 
-    temperature = sensor.temperature()
-    humidity = sensor.humidity()
+temperature = sensor.temperature()
+humidity = sensor.humidity()
 
 #Tulostaa tämän hetkiset tiedot
-        print("Lämpötila:", temperature, "°C, Kosteus:", humidity, "%")
+print("Lämpötila:", temperature, "°C, Kosteus:", humidity, "%")
 
 #Funktio ohjeet toiminnoille
 def pysayta():
@@ -93,7 +93,7 @@ while True:
         m2.value(1)
         e1.duty_u16(nopeus)
         e2.duty_u16(nopeus)
-        sleep(0.5)
+        sleep(0.7)
         pysayta()
 
     if "GET /TAAKSEPAIN" in request:
@@ -101,7 +101,7 @@ while True:
         m2.value(0)
         e1.duty_u16(nopeus)
         e2.duty_u16(nopeus)
-        sleep(0.5)
+        sleep(0.7)
         pysayta()
 
     if "GET /VASEMMALLE" in request:
@@ -122,15 +122,23 @@ while True:
 
     if "GET /LAHETATIEDOT" in request:
         #Lähetä tiedot MQTT brokerille
+        client.connect()
+
+        sensor.measure()
+        temperature = sensor.temperature()
+        humidity = sensor.humidity()
+
         client.publish(
-            b"HAMK/Fo/DHT22/2605748/lampotila",
+            b"HAMK/Fo/janne21040@student.hamk.fi/lampotila",
             ("Lämpötila: " + str(temperature)).encode()
         )
 
         client.publish(
-            b"HAMK/Fo/DHT22/2605748/kosteus",
+            b"HAMK/Fo/janne21040@student.hamk.fi/kosteus",
             ("Kosteus: " + str(humidity)).encode()
         )
+        #Sulje MQTT-yhteys
+        client.disconnect()
 
         time.sleep(1)
 

@@ -1,38 +1,167 @@
-#Tarvittavat kirjastot
+#ota tarvittavat kirjastot
+import network
+import time
+import socket
+import machine
 from machine import Pin, PWM
 from time import sleep
+import dht
 
-#Luodaan LED:in elämä kirjasto/ohje
+from umqtt.simple import MQTTClient
+
+#Aseta pyydetty sensori
+sensor = dht.DHT22(machine.Pin(21))
+
+#Luodaan LED:in elämä
 led = Pin("LED", Pin.OUT)
 
-# Motor A / Moottori A
+# Moottori A
 e1 = PWM(Pin(28))
 m1 = Pin(27, Pin.OUT)
 
-# Motor B / Moottori B
+# Moottori B
 e2 = PWM(Pin(26))
 m2 = Pin(22, Pin.OUT)
 
-# Set PWM frequency to 1000 Hz / Aseta PWM-taajuus 1000 Hz
 e1.freq(1000)
 e2.freq(1000)
 
-# 5 second timeout / 5 sekunnin tauko
-sleep(5)
+#nopeus
+nopeus = 45000
+
+
+
+#Wlan nimi ja salasana
+SSID = "Galaxy S25 0AB0"
+PASSWORD = "Maisansalo12"
+
+#Yhdistä Wi-Fi-verkkoon
+wlan = network.WLAN(network.STA_IF)
+wlan.active(True)
+wlan.connect(SSID, PASSWORD)
+
+#Näytä yhdistämisen tila ja odota, että yhteys muodostuu
+print("Yhdistetään Wi-Fi-verkkoon...")
+while not wlan.isconnected():
+    time.sleep(1)
+
+#Kun yhteys on muodostettu, näytä IP-osoite
+ip = wlan.ifconfig()[0]
+print("Wi-Fi-yhteys muodostettu. IP-osoite:", ip)
+led.on()
+
+#Luo HTTP serveri/osoite
+addr = socket.getaddrinfo("0.0.0.0", 80)[0][-1]
+server = socket.socket()
+server.bind(addr)
+server.listen(1)
+
+
+#Tulosta tieto kun HTTP palvelu toimii
+print("HTTP palvelun toimii")
+
+client = MQTTClient(
+    b"picow",
+    "iot.research.hamk.fi",
+    keepalive=60
+)
+
+temperature = sensor.temperature()
+humidity = sensor.humidity()
+
+#Tulostaa tämän hetkiset tiedot
+print("Lämpötila:", temperature, "°C, Kosteus:", humidity, "%")
+
+#Funktio ohjeet toiminnoille
+def pysayta():
+    e1.duty_u16(1)
+    e2.duty_u16(1)
+    sleep(1)
+
+#Luo sääntö silmukka, joka liikuttaa Focaria
+while True:
+    conn, addr = server.accept()
+    request = conn.recv(1024).decode()
+    print("Yhteys muodostettu osoitteesta:", addr)
+    print(request)
+    led.off()
+
+
+    if "GET /ETEENPAIN" in request:
+
+        m1.value(1)
+        m2.value(1)
+        e1.duty_u16(nopeus)
+        e2.duty_u16(nopeus)
+        sleep(0.7)
+        pysayta()
+
+    if "GET /TAAKSEPAIN" in request:
+        m1.value(0)
+        m2.value(0)
+        e1.duty_u16(nopeus)
+        e2.duty_u16(nopeus)
+        sleep(0.7)
+        pysayta()
+
+    if "GET /VASEMMALLE" in request:
+        m1.value(1)
+        m2.value(0)
+        e1.duty_u16(nopeus)
+        e2.duty_u16(nopeus)
+        sleep(0.5)
+        pysayta()
+
+    if "GET /OIKEALLE" in request:
+        m1.value(0)
+        m2.value(1)
+        e1.duty_u16(nopeus)
+        e2.duty_u16(nopeus)
+        sleep(0.5)
+        pysayta()
+
+    if "GET /LAHETATIEDOT" in request:
+        #Lähetä tiedot MQTT brokerille
+        client.connect()
+        
+        sensor.measure()
+        temperature = sensor.temperature()
+        humidity = sensor.humidity()
+
+        client.publish(
+            b"HAMK/Fo/janne21040@student.hamk.fi/lampotila",
+            ("Lämpötila: " + str(temperature)).encode()
+        )
+
+        client.publish(
+            b"HAMK/Fo/janne21040@student.hamk.fi/kosteus",
+            ("Kosteus: " + str(humidity)).encode()
+        )
+        #Sulje MQTT-yhteys
+        client.disconnect()
+
+        time.sleep(1)
+
+        led.off()
+
+#Luo verkkosivu, jossa on ohjauspainikkeet
+    html = """
+<html>
+ <body>
+    <h1>Pico W</h1>
+    <p>IP address: """ + ip + """</p>
+    <p><a href="/ETEENPAIN"><button>SIIRRY ETEENPAIN</button></a></p>
+    <p><a href="/TAAKSEPAIN"><button>SIIRRY TAAKSEPAIN</button></a></p>
+    <p><a href="/VASEMMALLE"><button>SIIRRY VASEMMALLE</button></a></p>
+    <p><a href="/OIKEALLE"><button>SIIRRY OIKEALLE</button></a></p>
+    <p><a href="/LAHETATIEDOT"><button>LAHETA TIEDOT</button></a></p>
+ </body>
+</html>
 """
-# Move forward / Eteenpäin
-m1.value(1)
-m2.value(1)
+    conn.send("HTTP/1.1 200 OK\r\n")
+    conn.send("Content-Type: text/html\r\n\r\n")
+    conn.send(html)
 
-# Speed to 50% / Nopeus 50%
-e1.duty_u16(32767)
-e2.duty_u16(32767)
+    conn.close()
 
-# After 10 seconds stop / 10 sekunnin kuluttua pysäytys
-sleep(10)
-e1.duty_u16(0)
-e2.duty_u16(0)
-
-# Wait 1 second for motors to stop / Odota yksi sekunti moottoreiden pysähtymistä
-sleep(1)
-"""
+    led.on()
